@@ -1,0 +1,5 @@
+# Never commit answer lists, prompt drafts or keys. Answers live only in the private database.
+*.json
+!package.json
+.env*
+private/
