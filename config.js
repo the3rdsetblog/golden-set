@@ -4,9 +4,8 @@ window.GS_CONFIG = {
   name: "Golden Set",
   tagline: "Find the answer nobody else thinks of.",
   promptsPerDay: 7,
+  retriesAllowed: true, // players can keep guessing until the clock runs out
   secondsPerPrompt: 25,
-  homeLink: "https://the3rdsetblog.github.io/",
-  homeName: "The 3rd Set Blog",
 
   // Rarity tiers, rarest first. "under" = share of correct answers (in %) must be below this.
   // The last tier catches everything else.
