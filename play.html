@@ -20,7 +20,7 @@ body{margin:0;background:var(--bg);background-image:radial-gradient(#ffffff14 1p
 .box{background:var(--card);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--edge);padding:18px}
 [hidden]{display:none!important}
 .meta{display:flex;justify-content:space-between;font-size:14px;color:var(--soft)}
-.clock{font-size:22px;color:var(--ball)}
+.clock{font-size:26px;color:var(--ball);min-width:2ch;text-align:right}
 .bar{height:14px;background:var(--edge);margin:8px 0 18px;border:2px solid var(--edge)}
 .bar i{display:block;height:100%;background:var(--ball);width:100%}
 .bar.low i{background:var(--out)}
@@ -161,7 +161,7 @@ function startClock() {
 function stopClock() { clearInterval(ticker); ticker = null; }
 function tick() {
   const left = Math.max(0, (deadline - Date.now()) / 1000);
-  $("clock").textContent = Math.ceil(left) + "s";
+  $("clock").textContent = Math.ceil(left);
   $("fill").style.width = (left / SECS * 100) + "%";
   $("bar").classList.toggle("low", left <= 5);
   if (left <= 0) { stopClock(); timeUp(); }
