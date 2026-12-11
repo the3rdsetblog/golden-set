@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Golden Set admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+/* The page itself is public; everything on it comes from the database only after an admin logs in. */
+:root{--bg:#173f88;--ink:#fff;--soft:#dbe6fa;--ball:#d9f43c;--card:#0f2d66;--edge:#06173a;--out:#ff7a66;--ok:#7ee08a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+.px{font-family:Silkscreen,monospace;font-weight:400}
+.wrap{max-width:760px;margin:0 auto;padding:16px 14px 80px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.logo{font-size:20px}.logo b{color:var(--ball);font-weight:400}
+.box{background:var(--card);border:4px solid var(--ink);box-shadow:5px 5px 0 var(--edge);padding:16px;margin-bottom:16px}
+[hidden]{display:none!important}
+label{display:block;font-size:14px;color:var(--soft);margin:10px 0 4px}
+input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--edge);border:2px solid #4a6db3;padding:8px 10px;width:100%}
+textarea{min-height:64px;resize:vertical;font-weight:600}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ball)}
+input:disabled,textarea:disabled,select:disabled{opacity:.6}
+.btn{min-height:44px;padding:0 16px;font-family:Silkscreen,monospace;font-size:13px;background:var(--ball);color:var(--edge);border:3px solid var(--edge);box-shadow:3px 3px 0 var(--edge);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--soft);box-shadow:none}
+.btn.danger{background:var(--out)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:3px solid var(--ball);outline-offset:3px}
+.err{background:#5a1a14;border:2px solid var(--out);padding:10px 12px;margin-bottom:14px}
+.note{font-size:14px;color:var(--soft)}
+.chip{display:inline-block;font-family:Silkscreen,monospace;font-size:11px;padding:2px 8px;border:2px solid var(--edge);background:var(--soft);color:var(--edge)}
+.chip.approved{background:var(--ok)}.chip.research{background:var(--ball)}.chip.draft{background:var(--soft)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);color:var(--ink);border:3px solid var(--soft);padding:12px 14px;margin-bottom:10px;cursor:pointer;font:inherit}
+.set:hover{border-color:var(--ball)}
+.set b{font-size:17px}
+.set .chip{flex:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.pq h2{font-size:16px;margin:0;display:flex;gap:8px;align-items:center}
+.claude{font-size:14px;color:var(--soft);border-left:3px solid var(--ball);padding:4px 10px;margin:10px 0}
+.ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-top:2px dashed #3a5ea8}
+.ans .name{grid-column:1/-1;font-weight:600}
+.ans .aliases{grid-column:1/-1}
+.ans .row{grid-column:1/-1;display:grid;grid-template-columns:90px 1fr auto auto;gap:6px;align-items:center}
+.ans .tier{font-family:Silkscreen,monospace;font-size:12px;color:var(--ball);white-space:nowrap;text-align:right;min-width:110px}
+.x{min-height:40px;width:40px;background:transparent;border:2px solid var(--out);color:var(--out);font-size:18px;cursor:pointer}
+.pct{position:relative}.pct::after{content:"%";position:absolute;right:10px;top:9px;color:var(--soft)}
+.research{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px;border:2px dashed var(--ball)}
+.research input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--ball)}
+.saved{font-size:14px;color:var(--soft)}.saved.dirty{color:var(--ball)}.saved.ok{color:var(--ok)}
+.sticky{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0;margin-bottom:6px}
+@media (min-width:640px){.ans{grid-template-columns:1.2fr 1.4fr 1fr}.ans .name,.ans .aliases{grid-column:auto}.ans .row{grid-column:auto;grid-template-columns:80px 1fr auto}.ans .tier{grid-column:1/-1;text-align:left}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="top"><span class="px logo">GOLDEN <b>SET</b> ADMIN</span><button class="btn ghost" id="logout" hidden>LOG OUT</button></div>
+  <div class="err" id="err" hidden></div>
+
+  <section class="box" id="login" hidden>
+    <form id="lf">
+      <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+      <p><button class="btn" type="submit">LOG IN</button></p>
+    </form>
+  </section>
+
+  <section id="list" hidden>
+    <p class="note">Tap a day to review and edit it. Drafts from Claude appear here automatically.</p>
+    <div id="sets"></div>
+  </section>
+
+  <section id="editor" hidden>
+    <div class="sticky bar">
+      <button class="btn ghost" id="back">◀ ALL DAYS</button>
+      <span><span class="chip" id="estatus"></span></span>
+      <button class="btn" id="approve"></button>
+    </div>
+    <h1 class="px" id="etitle" style="font-size:22px;margin:6px 0 4px"></h1>
+    <p class="note" id="elock"></p>
+    <div id="prompts"></div>
+  </section>
+</main>
+
+<script>
+{
+const C = window.GS_CONFIG, $ = id => document.getElementById(id);
+const TIERS = C.tiers;
+const tierFor = (seed, pinned) => pinned ? TIERS.find(t => t.name === pinned) : TIERS.find(t => seed < t.under);
+const CATS = ["pro", "parent", "niche", "college", "history"];
+let sess = JSON.parse(localStorage.getItem("gs-admin") || "null");
+
+// ---------- Login (Supabase Auth) ----------
+async function auth(path, body) {
+  const r = await fetch(`${C.supabaseUrl}/auth/v1/${path}`, { method: "POST", headers: { apikey: C.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.msg || "Login failed");
+  return j;
+}
+function keep(j) { sess = { access: j.access_token, refresh: j.refresh_token, exp: j.expires_at || (Date.now() / 1000 + (j.expires_in || 3600)) }; localStorage.setItem("gs-admin", JSON.stringify(sess)); }
+async function token() {
+  if (!sess) throw new Error("login");
+  if (Date.now() / 1000 > sess.exp - 60) { try { keep(await auth("token?grant_type=refresh_token", { refresh_token: sess.refresh })); } catch { logout(); throw new Error("login"); } }
+  return sess.access;
+}
+async function rpc(fn, args = {}) {
+  const r = await fetch(`${C.supabaseUrl}/rest/v1/rpc/${fn}`, { method: "POST",
+    headers: { apikey: C.supabaseKey, Authorization: "Bearer " + await token(), "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || `Something went wrong (${r.status})`);
+  return j;
+}
+function logout() { sess = null; localStorage.removeItem("gs-admin"); show("login"); }
+$("logout").onclick = logout;
+$("lf").onsubmit = async e => {
+  e.preventDefault(); err("");
+  try { keep(await auth("token?grant_type=password", { email: $("em").value.trim(), password: $("pw").value })); $("pw").value = ""; boot(); }
+  catch (x) { err(x.message === "Invalid login credentials" ? "That email or password didn't work." : x.message); }
+};
+
+function show(id) { for (const s of ["login", "list", "editor"]) $(s).hidden = s !== id; $("logout").hidden = id === "login"; window.scrollTo(0, 0); }
+function err(m) { $("err").hidden = !m; $("err").textContent = m; if (m) window.scrollTo(0, 0); }
+async function guard(fn) { try { err(""); await fn(); } catch (x) { if (x.message === "login") return show("login"); err(x.message); } }
+const fmtDate = d => d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "Backup bank";
+
+async function boot() {
+  if (!sess) return show("login");
+  await guard(async () => {
+    const me = await rpc("admin_whoami");
+    if (!me.admin) { err("This login isn't an admin."); return logout(); }
+    await loadList();
+  });
+}
+
+// ---------- List of days ----------
+async function loadList() {
+  const sets = await rpc("admin_sets");
+  $("sets").replaceChildren(...sets.map(s => {
+    const b = document.createElement("button"); b.className = "set";
+    const l = document.createElement("span"); const t = document.createElement("b"); t.textContent = fmtDate(s.date);
+    const sub = document.createElement("div"); sub.className = "note";
+    sub.textContent = `${s.prompts} prompts` + (s.plays ? ` · ${s.plays} plays` : "") + (s.research ? ` · ${s.research} waiting for Claude's research` : "");
+    l.append(t, sub);
+    const c = document.createElement("span"); c.className = "chip " + (s.research ? "research" : s.status);
+    c.textContent = s.research ? "RESEARCHING" : s.status.toUpperCase();
+    b.append(l, c); b.onclick = () => guard(() => openSet(s.id)); return b;
+  }));
+  if (!sets.length) $("sets").textContent = "No days yet. Claude's drafts will show up here.";
+  show("list");
+}
+$("back").onclick = () => guard(loadList);
+
+// ---------- Editing one day ----------
+let cur = null;
+async function openSet(id) {
+  cur = await rpc("admin_set", { p_set: id });
+  const locked = cur.status === "approved";
+  $("etitle").textContent = fmtDate(cur.date);
+  $("estatus").textContent = cur.status.toUpperCase(); $("estatus").className = "chip " + cur.status;
+  $("approve").textContent = locked ? "UN-APPROVE" : "APPROVE DAY";
+  $("approve").className = locked ? "btn ghost" : "btn";
+  $("elock").textContent = locked ? "Approved: this day will go live. Un-approve it to make changes." : "Edit anything, then press SAVE on each prompt you changed. Approve when the whole day looks right.";
+  $("prompts").replaceChildren(...cur.prompts.map(p => promptCard(p, locked)));
+  show("editor");
+}
+$("approve").onclick = () => guard(async () => {
+  if (document.querySelector(".saved.dirty")) throw new Error("Save your changes first (look for prompts marked 'Unsaved changes').");
+  await rpc("admin_set_status", { p_set: cur.id, p_status: cur.status === "approved" ? "draft" : "approved" });
+  await openSet(cur.id);
+});
+
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+
+function promptCard(p, locked) {
+  const card = el("div", { className: "box pq" });
+  const status = el("span", { className: "saved" });
+  const dirty = () => { status.textContent = "Unsaved changes"; status.className = "saved dirty"; };
+  const cat = el("select", { disabled: locked }, ...CATS.map(c => el("option", { value: c, textContent: c, selected: c === p.category })));
+  cat.style.width = "auto";
+  const text = el("textarea", { value: p.text, disabled: locked, ariaLabel: "Prompt text" });
+  const hint = el("input", { value: p.hint || "", placeholder: "Optional hint shown under the prompt", disabled: locked });
+  const list = el("div");
+  const sum = el("p", { className: "note" });
+  const updSum = () => { const t = [...list.querySelectorAll("input.seed")].reduce((s, i) => s + (parseFloat(i.value) || 0), 0); sum.textContent = `${list.children.length} answers · estimates add up to ${Math.round(t * 10) / 10}% (aim for about 100%)`; };
+  const addRow = a => { list.append(answerRow(a || { id: null, name: "", aliases: [], seed: 1, pinned: null }, locked, () => { dirty(); updSum(); })); updSum(); };
+  p.answers.forEach(a => addRow(a));
+  const add = el("button", { className: "btn ghost", type: "button", textContent: "+ ADD ANSWER", disabled: locked });
+  add.onclick = () => { addRow(); dirty(); list.lastChild.querySelector("input").focus(); };
+  const rcheck = el("input", { type: "checkbox", checked: !!p.needs_research, disabled: locked, id: "r" + p.id });
+  const rnote = el("input", { value: p.request_note || "", placeholder: "Anything Claude should know? (optional)", disabled: locked });
+  const research = el("div", { className: "research" }, rcheck, el("div", {}, el("label", { htmlFor: "r" + p.id, textContent: "Ask Claude to research more answers", style: "margin:0 0 6px;color:var(--ink);font-weight:600" }), rnote,
+    el("p", { className: "note", style: "margin:6px 0 0", textContent: "Claude checks every few hours, keeps your answers, adds the rest with estimates, then unticks this." })));
+  const replace = el("button", { className: "btn ghost", type: "button", textContent: "REPLACE WITH MY OWN PROMPT", disabled: locked });
+  replace.onclick = () => {
+    if (!confirm("Clear this prompt and its answers so you can write your own?")) return;
+    text.value = ""; hint.value = ""; list.replaceChildren(); updSum(); rcheck.checked = true; dirty(); text.focus();
+  };
+  const save = el("button", { className: "btn", type: "button", textContent: "SAVE", disabled: locked });
+  save.onclick = () => guard(async () => {
+    const answers = [...list.children].map(r => r.read()).filter(a => a.name);
+    await rpc("admin_save_prompt", { p_prompt: p.id, p_text: text.value, p_hint: hint.value, p_category: cat.value, p_answers: answers,
+      p_needs_research: rcheck.checked, p_request_note: rnote.value, p_check: null });
+    const fresh = (await rpc("admin_set", { p_set: cur.id })).prompts.find(x => x.id === p.id);
+    card.replaceWith(promptCard(fresh, false));
+    cur.prompts = cur.prompts.map(x => x.id === p.id ? fresh : x);
+  });
+  for (const i of [text, hint, cat, rcheck, rnote]) i.addEventListener("input", dirty);
+  card.append(
+    el("div", { className: "bar" }, el("h2", { className: "px" }, `PROMPT ${p.position}`, p.needs_research ? el("span", { className: "chip research", textContent: "RESEARCH ASKED" }) : ""), cat),
+    el("label", { textContent: "Prompt" }), text, el("label", { textContent: "Hint" }), hint,
+    p.check ? el("div", { className: "claude", textContent: "Claude's notes: " + p.check }) : "",
+    el("label", { textContent: "Accepted answers (rarest score most)" }), list, sum,
+    el("div", { className: "bar", style: "margin-top:6px" }, add, replace), research,
+    el("div", { className: "bar", style: "margin-top:14px" }, status, save));
+  return card;
+}
+
+function answerRow(a, locked, changed) {
+  const name = el("input", { className: "name", value: a.name, placeholder: "Answer, e.g. Daniil Medvedev", disabled: locked });
+  const aliases = el("input", { className: "aliases", value: (a.aliases || []).join(", "), placeholder: "Other accepted spellings, comma separated", disabled: locked });
+  const seed = el("input", { className: "seed", type: "number", min: "0.01", step: "0.1", value: a.seed, disabled: locked, ariaLabel: "Estimated % of players" });
+  const pin = el("select", { disabled: locked, ariaLabel: "Pin tier" }, el("option", { value: "", textContent: "Tier from %" }), ...TIERS.map(t => el("option", { value: t.name, textContent: "Pin: " + t.name, selected: t.name === a.pinned })));
+  const tier = el("span", { className: "tier" });
+  const upd = () => { const t = tierFor(parseFloat(seed.value) || 0, pin.value); tier.textContent = t ? `${t.name} · ${t.points}` : ""; };
+  const x = el("button", { className: "x", type: "button", textContent: "×", title: "Remove answer", disabled: locked });
+  const row = el("div", { className: "ans" }, name, aliases, el("div", { className: "row" }, el("span", { className: "pct" }, seed), pin, x), tier);
+  for (const i of [name, aliases, seed, pin]) i.addEventListener("input", () => { upd(); changed(); });
+  x.onclick = () => { row.remove(); changed(); };
+  row.read = () => ({ id: a.id, name: name.value.trim(), aliases: aliases.value.split(",").map(s => s.trim()).filter(Boolean), seed: parseFloat(seed.value) || 0.1, pinned: pin.value || null });
+  upd(); return row;
+}
+
+boot();
+}
+</script>
+</body>
+</html>
