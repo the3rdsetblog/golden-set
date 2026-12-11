@@ -7,6 +7,10 @@ window.GS_CONFIG = {
   retriesAllowed: true, // players can keep guessing until the clock runs out
   secondsPerPrompt: 25,
 
+  // Database address and PUBLIC key. Safe to publish: it can only call the game functions, never read answers.
+  supabaseUrl: "https://degjeiukjrcqppiewzho.supabase.co",
+  supabaseKey: "sb_publishable_oKmCGEWMPCdf9OkYLhe4bw_b9N6GMAt",
+
   // Rarity tiers, rarest first. "under" = share of correct answers (in %) must be below this.
   // The last tier catches everything else.
   tiers: [
