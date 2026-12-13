@@ -16,7 +16,8 @@ window.GS_CONFIG = {
   tiers: [
     { name: "Golden set", under: 0.5, points: 100 },
     { name: "Tweener",    under: 2,   points: 85 },
-    { name: "Drop shot",  under: 5,   points: 60 },
+    { name: "Drop shot",  under: 4,   points: 60 },
+    { name: "Sharp angle", under: 7,  points: 45 },
     { name: "Slice",      under: 10,  points: 30 },
     { name: "Kick serve", under: 20,  points: 15 },
     { name: "Baseline",   under: Infinity, points: 10 }
