@@ -50,7 +50,8 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
 .pct{position:relative}.pct::after{content:"%";position:absolute;right:10px;top:9px;color:var(--soft)}
 .research{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px;border:2px dashed var(--ball)}
 .research input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--ball)}
-.saved{font-size:14px;color:var(--soft)}.saved.dirty{color:var(--ball)}.saved.ok{color:var(--ok)}
+.move .bar{gap:10px}.move input{flex:1;min-width:0}
+.saved{font-size:14px;color:var(--soft)}.saved.busy{color:var(--soft)}.saved.bad{color:var(--out)}.saved.dirty{color:var(--ball)}.saved.ok{color:var(--ok)}
 .sticky{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0;margin-bottom:6px}
 @media (min-width:640px){.ans{grid-template-columns:1.2fr 1.4fr 1fr}.ans .name,.ans .aliases{grid-column:auto}.ans .row{grid-column:auto;grid-template-columns:80px 1fr auto}.ans .tier{grid-column:1/-1;text-align:left}}
 </style>
@@ -81,6 +82,11 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
     </div>
     <h1 class="px" id="etitle" style="font-size:22px;margin:6px 0 4px"></h1>
     <p class="note" id="elock"></p>
+    <div class="box move" id="move">
+      <label for="mdate">Move this set to another day</label>
+      <div class="bar"><input id="mdate" type="date"><button class="btn ghost" id="mgo" type="button">MOVE</button></div>
+      <p class="note" id="mnote" style="margin:8px 0 0">If that day already has a set, the two swap days. The date players see, and the Instagram kit, follow the move.</p>
+    </div>
     <div id="prompts"></div>
   </section>
 </main>
@@ -151,7 +157,7 @@ async function loadList() {
   if (!sets.length) $("sets").textContent = "No days yet. Claude's drafts will show up here.";
   show("list");
 }
-$("back").onclick = () => guard(loadList);
+$("back").onclick = () => guard(async () => { await flushAll(); await loadList(); });
 
 // ---------- Editing one day ----------
 let cur = null;
@@ -162,22 +168,45 @@ async function openSet(id) {
   $("estatus").textContent = cur.status.toUpperCase(); $("estatus").className = "chip " + cur.status;
   $("approve").textContent = locked ? "UN-APPROVE" : "APPROVE DAY";
   $("approve").className = locked ? "btn ghost" : "btn";
-  $("elock").textContent = locked ? "Approved: this day will go live. Un-approve it to make changes." : "Edit anything, then press SAVE on each prompt you changed. Approve when the whole day looks right.";
+  $("elock").textContent = locked ? "Approved: this day will go live. Un-approve it to make changes." : "Edit anything: changes save on their own a moment after you stop typing. Approve when the whole day looks right.";
+  const played = cur.plays > 0;
+  $("mdate").value = cur.date || ""; $("mdate").min = todayET(); $("mdate").disabled = $("mgo").disabled = played;
+  $("mnote").textContent = played ? "People have already played this set, so it can't be moved." : "If that day already has a set, the two swap days. The date players see, and the Instagram kit, follow the move.";
+  savers.clear();
   $("prompts").replaceChildren(...cur.prompts.map(p => promptCard(p, locked)));
   show("editor");
 }
 $("approve").onclick = () => guard(async () => {
-  if (document.querySelector(".saved.dirty")) throw new Error("Save your changes first (look for prompts marked 'Unsaved changes').");
+  await flushAll();
+  if (document.querySelector(".saved.dirty, .saved.bad")) throw new Error("Some changes couldn't be saved (look for the red note under a prompt). Fix that first.");
   await rpc("admin_set_status", { p_set: cur.id, p_status: cur.status === "approved" ? "draft" : "approved" });
   await openSet(cur.id);
 });
+
+$("mgo").onclick = () => guard(async () => {
+  const d = $("mdate").value;
+  if (!d) throw new Error("Pick a day to move this set to.");
+  if (d === cur.date) return;
+  if (!confirm(`Move this set to ${fmtDate(d)}? If ${fmtDate(d)} already has a set, the two swap days.`)) return;
+  await flushAll();
+  await rpc("admin_move_set", { p_set: cur.id, p_date: d });
+  await openSet(cur.id);
+});
+function todayET() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()); }
+
+// ---------- Autosave ----------
+const savers = new Set();
+async function flushAll() { await Promise.all([...savers].map(f => f())); }
+window.addEventListener("beforeunload", e => { if (document.querySelector(".saved.dirty, .saved.busy, .saved.bad")) { e.preventDefault(); e.returnValue = ""; } });
 
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
 
 function promptCard(p, locked) {
   const card = el("div", { className: "box pq" });
   const status = el("span", { className: "saved" });
-  const dirty = () => { status.textContent = "Unsaved changes"; status.className = "saved dirty"; };
+  const say = (t, c) => { status.textContent = t; status.className = "saved " + c; };
+  let timer = null, running = null, changed = false;
+  const dirty = () => { if (locked) return; changed = true; say("Unsaved changes", "dirty"); clearTimeout(timer); timer = setTimeout(saveNow, 1500); };
   const cat = el("select", { disabled: locked }, ...CATS.map(c => el("option", { value: c, textContent: c, selected: c === p.category })));
   cat.style.width = "auto";
   const text = el("textarea", { value: p.text, disabled: locked, ariaLabel: "Prompt text" });
@@ -198,15 +227,38 @@ function promptCard(p, locked) {
     if (!confirm("Clear this prompt and its answers so you can write your own?")) return;
     text.value = ""; hint.value = ""; list.replaceChildren(); updSum(); rcheck.checked = true; dirty(); text.focus();
   };
-  const save = el("button", { className: "btn", type: "button", textContent: "SAVE", disabled: locked });
-  save.onclick = () => guard(async () => {
-    const answers = [...list.children].map(r => r.read()).filter(a => a.name);
-    await rpc("admin_save_prompt", { p_prompt: p.id, p_text: text.value, p_hint: hint.value, p_category: cat.value, p_answers: answers,
-      p_needs_research: rcheck.checked, p_request_note: rnote.value, p_check: null });
-    const fresh = (await rpc("admin_set", { p_set: cur.id })).prompts.find(x => x.id === p.id);
-    card.replaceWith(promptCard(fresh, false));
-    cur.prompts = cur.prompts.map(x => x.id === p.id ? fresh : x);
-  });
+  // Saves this prompt now. Only one save runs at a time; edits made during a save trigger one more.
+  async function saveNow() {
+    clearTimeout(timer); timer = null;
+    if (running) return running; // the save in progress picks up newer edits before it finishes
+    if (!changed) return;
+    if (!text.value.trim()) { say("Not saved yet: the prompt needs some text", "bad"); return; }
+    running = (async () => {
+      say("Saving…", "busy");
+      try {
+        do {
+          changed = false;
+          const rows = [...list.children].filter(r => r.read().name);
+          const r = await rpc("admin_save_prompt", { p_prompt: p.id, p_text: text.value, p_hint: hint.value, p_category: cat.value,
+            p_answers: rows.map(r => r.read()), p_needs_research: rcheck.checked, p_request_note: rnote.value, p_check: null });
+          if (r.ids) r.ids.forEach((id, i) => rows[i] && rows[i].setId(id));
+          else if (rows.some(row => !row.read().id)) { // older database without ids in the reply: look them up
+            const fresh = (await rpc("admin_set", { p_set: cur.id })).prompts.find(x => x.id === p.id);
+            for (const row of rows) { const a = row.read(); if (!a.id) { const m = fresh && fresh.answers.find(f => f.name === a.name); if (m) row.setId(m.id); } }
+          }
+        } while (changed);
+        say("Saved ✓", "ok");
+      } catch (x) {
+        changed = true;
+        if (x.message === "login") { say("Not saved: log in again", "bad"); show("login"); }
+        else say("Not saved: " + x.message + " (press SAVE to try again)", "bad");
+      } finally { running = null; }
+    })();
+    return running;
+  }
+  if (!locked) savers.add(saveNow);
+  const save = el("button", { className: "btn ghost", type: "button", textContent: "SAVE", disabled: locked });
+  save.onclick = () => { changed = true; saveNow(); };
   for (const i of [text, hint, cat, rcheck, rnote]) i.addEventListener("input", dirty);
   card.append(
     el("div", { className: "bar" }, el("h2", { className: "px" }, `PROMPT ${p.position}`, p.needs_research ? el("span", { className: "chip research", textContent: "RESEARCH ASKED" }) : ""), cat),
@@ -229,7 +281,9 @@ function answerRow(a, locked, changed) {
   const row = el("div", { className: "ans" }, name, aliases, el("div", { className: "row" }, el("span", { className: "pct" }, seed), pin, x), tier);
   for (const i of [name, aliases, seed, pin]) i.addEventListener("input", () => { upd(); changed(); });
   x.onclick = () => { row.remove(); changed(); };
-  row.read = () => ({ id: a.id, name: name.value.trim(), aliases: aliases.value.split(",").map(s => s.trim()).filter(Boolean), seed: parseFloat(seed.value) || 0.1, pinned: pin.value || null });
+  let id = a.id;
+  row.setId = v => { id = v; };
+  row.read = () => ({ id, name: name.value.trim(), aliases: aliases.value.split(",").map(s => s.trim()).filter(Boolean), seed: parseFloat(seed.value) || 0.1, pinned: pin.value || null });
   upd(); return row;
 }
 
