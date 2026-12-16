@@ -270,7 +270,7 @@ function promptCard(p, locked) {
   const rcheck = el("input", { type: "checkbox", checked: !!p.needs_research, disabled: locked, id: "r" + p.id });
   const rnote = el("input", { value: p.request_note || "", placeholder: "Anything Claude should know? (optional)", disabled: locked });
   const research = el("div", { className: "research" }, rcheck, el("div", {}, el("label", { htmlFor: "r" + p.id, textContent: "Ask Claude to research more answers", style: "margin:0 0 6px;color:var(--ink);font-weight:600" }), rnote,
-    el("p", { className: "note", style: "margin:6px 0 0", textContent: "Claude checks every few hours, keeps your answers, adds the rest at Baseline to Sharp angle (Drop shot and up are yours to pick), then unticks this." })));
+    el("p", { className: "note", style: "margin:6px 0 0", textContent: "Claude checks every few hours, keeps your answers, adds the rest at Sharp angle, moves the obvious ones down to Slice, Kick serve or Baseline (Drop shot and up are yours to pick), then unticks this." })));
   const replace = el("button", { className: "btn ghost", type: "button", textContent: "REPLACE WITH MY OWN PROMPT", disabled: locked });
   replace.onclick = () => {
     if (!confirm("Clear this prompt and its answers so you can write your own?")) return;
