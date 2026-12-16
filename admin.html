@@ -70,7 +70,11 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
   </section>
 
   <section id="list" hidden>
-    <p class="note">Tap a day to review and edit it. Drafts from Claude appear here automatically.</p>
+    <div class="box move">
+      <label for="ndate">Start a new day</label>
+      <div class="bar"><input id="ndate" type="date"><button class="btn" id="ngo" type="button">+ NEW DAY</button></div>
+    </div>
+    <p class="note">Tap a day to add prompts, edit answers and approve it.</p>
     <div id="sets"></div>
   </section>
 
@@ -88,6 +92,14 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
       <p class="note" id="mnote" style="margin:8px 0 0">If that day already has a set, the two swap days. The date players see, and the Instagram kit, follow the move.</p>
     </div>
     <div id="prompts"></div>
+    <div class="box" id="addbox">
+      <label for="ntext" style="margin-top:0">Add a prompt</label>
+      <textarea id="ntext" placeholder="e.g. Name a left-handed player who won a Grand Slam"></textarea>
+      <div class="research" style="border:0;padding:8px 0 0;margin:0"><input type="checkbox" id="nres" checked><label for="nres" style="margin:0;color:var(--ink)">Ask Claude to research the answers</label></div>
+      <p style="margin:10px 0 0"><button class="btn" id="nadd" type="button">+ ADD PROMPT</button></p>
+      <p class="note" id="ncount" style="margin:8px 0 0"></p>
+    </div>
+    <p><button class="btn ghost" id="delday" type="button">DELETE THIS DAY</button></p>
   </section>
 </main>
 
@@ -148,20 +160,29 @@ async function loadList() {
     const b = document.createElement("button"); b.className = "set";
     const l = document.createElement("span"); const t = document.createElement("b"); t.textContent = fmtDate(s.date);
     const sub = document.createElement("div"); sub.className = "note";
-    sub.textContent = `${s.prompts} prompts` + (s.plays ? ` · ${s.plays} plays` : "") + (s.research ? ` · ${s.research} waiting for Claude's research` : "");
+    sub.textContent = `${s.prompts} of 7 prompts` + (s.plays ? ` · ${s.plays} plays` : "") + (s.research ? ` · ${s.research} waiting for Claude's research` : "");
     l.append(t, sub);
     const c = document.createElement("span"); c.className = "chip " + (s.research ? "research" : s.status);
     c.textContent = s.research ? "RESEARCHING" : s.status.toUpperCase();
     b.append(l, c); b.onclick = () => guard(() => openSet(s.id)); return b;
   }));
-  if (!sets.length) $("sets").textContent = "No days yet. Claude's drafts will show up here.";
+  if (!sets.length) $("sets").textContent = "No days yet. Start one above.";
+  $("ndate").min = todayET();
   show("list");
 }
+$("ngo").onclick = () => guard(async () => {
+  const d = $("ndate").value;
+  if (!d) throw new Error("Pick a day for the new set.");
+  const r = await rpc("admin_new_set", { p_date: d });
+  $("ndate").value = "";
+  await openSet(r.id);
+});
 $("back").onclick = () => guard(async () => { await flushAll(); await loadList(); });
 
 // ---------- Editing one day ----------
 let cur = null;
-async function openSet(id) {
+async function openSet(id, keepScroll) {
+  const y = window.scrollY;
   cur = await rpc("admin_set", { p_set: id });
   const locked = cur.status === "approved";
   $("etitle").textContent = fmtDate(cur.date);
@@ -174,8 +195,26 @@ async function openSet(id) {
   $("mnote").textContent = played ? "People have already played this set, so it can't be moved." : "If that day already has a set, the two swap days. The date players see, and the Instagram kit, follow the move.";
   savers.clear();
   $("prompts").replaceChildren(...cur.prompts.map(p => promptCard(p, locked)));
+  const n = cur.prompts.length;
+  $("addbox").hidden = locked || n >= 7;
+  $("ncount").textContent = `${n} of 7 prompts so far. Add them in any order you like, a few at a time is fine.`;
+  $("delday").disabled = locked || played;
   show("editor");
+  if (keepScroll) window.scrollTo(0, y);
 }
+$("nadd").onclick = () => guard(async () => {
+  const t = $("ntext").value.trim();
+  if (!t) throw new Error("Type the prompt first.");
+  await flushAll();
+  await rpc("admin_add_prompt", { p_set: cur.id, p_text: t, p_research: $("nres").checked });
+  $("ntext").value = ""; $("nres").checked = true;
+  await openSet(cur.id, true);
+});
+$("delday").onclick = () => guard(async () => {
+  if (!confirm(`Delete ${fmtDate(cur.date)} and all ${cur.prompts.length} of its prompts? This can't be undone.`)) return;
+  await rpc("admin_delete_set", { p_set: cur.id });
+  await loadList();
+});
 $("approve").onclick = () => guard(async () => {
   await flushAll();
   if (document.querySelector(".saved.dirty, .saved.bad")) throw new Error("Some changes couldn't be saved (look for the red note under a prompt). Fix that first.");
@@ -258,6 +297,13 @@ function promptCard(p, locked) {
   }
   if (!locked) savers.add(saveNow);
   const save = el("button", { className: "btn ghost", type: "button", textContent: "SAVE", disabled: locked });
+  const del = el("button", { className: "btn ghost", type: "button", textContent: "DELETE PROMPT", disabled: locked, style: "border-color:var(--out);color:var(--out)" });
+  del.onclick = () => guard(async () => {
+    if (!confirm(`Delete prompt ${p.position} and its answers? The prompts after it move up one spot.`)) return;
+    clearTimeout(timer); savers.delete(saveNow); await flushAll();
+    await rpc("admin_delete_prompt", { p_prompt: p.id });
+    await openSet(cur.id, true);
+  });
   save.onclick = () => { changed = true; saveNow(); };
   for (const i of [text, hint, cat, rcheck, rnote]) i.addEventListener("input", dirty);
   card.append(
@@ -266,7 +312,7 @@ function promptCard(p, locked) {
     p.check ? el("div", { className: "claude", textContent: "Claude's notes: " + p.check }) : "",
     el("label", { textContent: "Accepted answers (rarest score most)" }), list, sum,
     el("div", { className: "bar", style: "margin-top:6px" }, add, replace), research,
-    el("div", { className: "bar", style: "margin-top:14px" }, status, save));
+    el("div", { className: "bar", style: "margin-top:14px" }, status, el("span", { className: "bar" }, del, save)));
   return card;
 }
 
