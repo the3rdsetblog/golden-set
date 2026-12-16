@@ -51,6 +51,12 @@ input.fixed{border-color:var(--ball)}
 .rows .a{display:flex;justify-content:space-between;gap:10px;font-weight:600}
 .rows .a span:last-child{white-space:nowrap;font-size:13px;align-self:center}
 .note{font-size:14px;color:var(--soft)}
+#nick h1{font-size:24px;margin:0 0 10px}
+#nmsg{min-height:24px;margin-top:10px;font-weight:600;color:var(--out)}
+#nskip{width:100%;margin-top:8px}
+.me{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--edge);padding:10px 12px;margin:0 0 16px}
+.me b{color:var(--ball);font-weight:600;overflow-wrap:anywhere}
+.me .btn{min-height:44px;padding:0 12px;font-size:13px;flex:none}
 @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
 </head>
@@ -68,6 +74,17 @@ input.fixed{border-color:var(--ball)}
   <section class="box" id="error" hidden>
     <p id="errtext" style="margin:0 0 12px">Couldn't reach the court. Check your connection.</p>
     <button class="btn" id="retry">Try again</button>
+  </section>
+
+  <section class="box" id="nick" hidden>
+    <h1 class="px" id="ntitle">Pick a nickname</h1>
+    <p class="note" style="margin:0">It's how you show up on the daily top 5. We add 4 numbers (like ace#4821) so two players can pick the same name. No email, no password.</p>
+    <form id="nf" autocomplete="off">
+      <input id="nn" placeholder="Nickname" aria-label="Nickname" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button class="btn" type="submit" id="ngo">PLAY</button>
+    </form>
+    <div id="nmsg" aria-live="polite"></div>
+    <button class="btn ghost" type="button" id="nskip">SKIP FOR NOW</button>
   </section>
 
   <section class="box" id="game" hidden>
@@ -91,6 +108,7 @@ input.fixed{border-color:var(--ball)}
   <section class="box" id="done" hidden>
     <p class="px note" style="margin:0">YOUR SCORE</p>
     <div class="px" id="total"></div>
+    <div class="me" id="me"><span id="metext"></span><button class="btn ghost" type="button" id="mebtn"></button></div>
     <div class="rows" id="rows"></div>
     <p class="note">Come back tomorrow for a new set.</p>
   </section>
@@ -109,13 +127,15 @@ async function rpc(fn, args) {
   const r = await fetch(`${C.supabaseUrl}/rest/v1/rpc/${fn}`, {
     method: "POST", headers: { apikey: C.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(args)
   });
-  if (!r.ok) throw new Error(fn + " " + r.status);
-  return r.json();
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.message || fn + " " + r.status); e.status = r.status; throw e; }
+  return j;
 }
 
+let nickname = null; // like "ace#4821", or null if this device has none yet
 let play = null, pos = 0, deadline = 0, ticker = null, busy = false, fix = null; // fix = {id, name} of the spelling we filled in
 
-function screen(id) { for (const s of ["loading", "noset", "error", "game", "done"]) $(s).hidden = s !== id; }
+function screen(id) { for (const s of ["loading", "noset", "error", "nick", "game", "done"]) $(s).hidden = s !== id; }
 function fail(e) { console.error(e); stopClock(); screen("error"); }
 $("retry").onclick = () => { screen("loading"); start(); };
 
@@ -128,10 +148,13 @@ function referrer() {
 async function start() {
   try {
     const s = await rpc("gs_start", { p_device: device, p_referrer: referrer() });
+    nickname = s.nickname || null;
     if (s.status === "no_set") return screen("noset");
     play = s.play_id;
     $("setno").textContent = s.set_number ? `SET #${s.set_number}` : new Date(s.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
     if (s.status === "finished") return showResults();
+    // Ask once per device, before the first clock starts. Skippers can add one later from the score screen.
+    if (!nickname && !localStorage.getItem("gs-nick-asked")) return askNick(false);
     next();
   } catch (e) { fail(e); }
 }
@@ -230,11 +253,38 @@ function showOutcome(r) {
 }
 $("next").onclick = () => next();
 
+// ---------- Nickname ----------
+let nickChange = false;
+function askNick(change) {
+  nickChange = change;
+  $("ntitle").textContent = change && nickname ? "Change nickname" : "Pick a nickname";
+  $("ngo").textContent = change ? "SAVE" : "PLAY";
+  $("nskip").textContent = change ? "CANCEL" : "SKIP FOR NOW";
+  $("nn").value = nickname ? nickname.replace(/#\d{4}$/, "") : "";
+  $("nmsg").textContent = "";
+  screen("nick"); $("nn").focus();
+}
+function afterNick() { localStorage.setItem("gs-nick-asked", "1"); nickChange ? showResults() : next(); }
+$("nskip").onclick = afterNick;
+$("nf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const n = $("nn").value.trim().replace(/\s+/g, " ");
+  if (n.length < 2 || n.length > 16) return ($("nmsg").textContent = "Use 2 to 16 characters.");
+  if (!/^[A-Za-z0-9 _.\-]+$/.test(n)) return ($("nmsg").textContent = "Letters, numbers, spaces, _ . and - only.");
+  $("ngo").disabled = true; $("nmsg").textContent = "";
+  try { nickname = (await rpc("gs_set_nickname", { p_device: device, p_nickname: n })).nickname; afterNick(); }
+  catch (x) { $("nmsg").textContent = x.status && x.status < 500 ? x.message : "Couldn't save that. Check your connection and try again."; }
+  finally { $("ngo").disabled = false; }
+});
+$("mebtn").onclick = () => askNick(true);
+
 async function showResults() {
   stopClock();
   try {
     const r = await rpc("gs_results", { p_play: play, p_device: device });
     screen("done");
+    $("metext").replaceChildren(...(nickname ? ["Playing as ", Object.assign(document.createElement("b"), { textContent: nickname })] : ["Add a nickname to show up on the top 5."]));
+    $("mebtn").textContent = nickname ? "CHANGE" : "ADD NICKNAME";
     $("total").textContent = `${r.total} / ${r.max}`;
     $("rows").replaceChildren(...r.rows.map(x => {
       const d = document.createElement("div");
