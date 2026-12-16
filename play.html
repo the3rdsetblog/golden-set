@@ -100,7 +100,6 @@ input.fixed{border-color:var(--ball)}
     <div class="result" id="res" hidden>
       <div class="px tier" id="rtier"></div>
       <p id="rline"></p>
-      <p id="rrare"></p>
       <button class="btn" id="next" type="button">NEXT PROMPT</button>
     </div>
   </section>
@@ -241,13 +240,12 @@ function showOutcome(r) {
   if (r.result === "correct") {
     res.className = "result";
     $("rtier").textContent = `${r.tier.toUpperCase()} +${r.points}`;
-    $("rline").textContent = `${r.answer}: about ${r.share}% of players say this.`;
+    $("rline").textContent = r.answer; // no percentages or rarest answer: keep players guessing
   } else {
     res.className = "result miss";
     $("rtier").textContent = r.result === "limit" ? "OUT OF GUESSES" : "TIME VIOLATION";
     $("rline").textContent = "No points on this one.";
   }
-  $("rrare").textContent = !r.rarest ? "" : r.answer === r.rarest ? "You found the rarest answer!" : `Rarest answer: ${r.rarest}`;
   $("next").textContent = pos >= C.promptsPerDay ? "SEE MY SCORE" : "NEXT PROMPT";
   busy = false; $("next").focus();
 }
