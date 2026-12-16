@@ -44,7 +44,8 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
 .ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-top:2px dashed #3a5ea8}
 .ans .name{grid-column:1/-1;font-weight:600}
 .ans .aliases{grid-column:1/-1}
-.ans .row{grid-column:1/-1;display:grid;grid-template-columns:90px 1fr auto auto;gap:6px;align-items:center}
+.ans .row{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}
+.ans select.lvl.gold{border-color:var(--ball);color:var(--ball);font-weight:700}
 .ans .tier{font-family:Silkscreen,monospace;font-size:12px;color:var(--ball);white-space:nowrap;text-align:right;min-width:110px}
 .x{min-height:40px;width:40px;background:transparent;border:2px solid var(--out);color:var(--out);font-size:18px;cursor:pointer}
 .pct{position:relative}.pct::after{content:"%";position:absolute;right:10px;top:9px;color:var(--soft)}
@@ -53,7 +54,7 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
 .move .bar{gap:10px}.move input{flex:1;min-width:0}
 .saved{font-size:14px;color:var(--soft)}.saved.busy{color:var(--soft)}.saved.bad{color:var(--out)}.saved.dirty{color:var(--ball)}.saved.ok{color:var(--ok)}
 .sticky{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0;margin-bottom:6px}
-@media (min-width:640px){.ans{grid-template-columns:1.2fr 1.4fr 1fr}.ans .name,.ans .aliases{grid-column:auto}.ans .row{grid-column:auto;grid-template-columns:80px 1fr auto}.ans .tier{grid-column:1/-1;text-align:left}}
+@media (min-width:640px){.ans{grid-template-columns:1.1fr 1.2fr minmax(235px,1fr)}.ans .name,.ans .aliases{grid-column:auto}.ans .row{grid-column:auto;grid-template-columns:1fr auto}.ans .tier{grid-column:1/-1;text-align:left}}
 </style>
 </head>
 <body>
@@ -252,15 +253,24 @@ function promptCard(p, locked) {
   const hint = el("input", { value: p.hint || "", placeholder: "Optional hint shown under the prompt", disabled: locked });
   const list = el("div");
   const sum = el("p", { className: "note" });
-  const updSum = () => { const t = [...list.querySelectorAll("input.seed")].reduce((s, i) => s + (parseFloat(i.value) || 0), 0); sum.textContent = `${list.children.length} answers · estimates add up to ${Math.round(t * 10) / 10}% (aim for about 100%)`; };
-  const addRow = a => { list.append(answerRow(a || { id: null, name: "", aliases: [], seed: 1, pinned: null }, locked, () => { dirty(); updSum(); })); updSum(); };
+  const gnote = el("p", { className: "note", style: "color:var(--ball);margin:4px 0 0" });
+  const updSum = () => {
+    const rows = [...list.children].map(r => r.read());
+    const n = t => rows.filter(r => r.pinned === t.name).length;
+    const g = rows.find(r => r.pinned === "Golden set");
+    sum.textContent = `${rows.length} answers · ` + (g ? `Golden set: ${g.name || "(blank)"}` : "No Golden set picked yet") + " · " +
+      TIERS.filter(t => t.name !== "Golden set" && n(t)).map(t => `${t.name} ${n(t)}`).join(", ");
+  };
+  // Only one Golden set per prompt: picking a new one moves the old one down to Tweener.
+  const onGolden = row => { for (const r of list.children) if (r !== row && r.level() === "Golden set") { r.setLevel("Tweener"); gnote.textContent = `Only one Golden set per prompt, so ${r.read().name || "the old one"} moved to Tweener.`; } };
+  const addRow = a => { list.append(answerRow(a || { id: null, name: "", aliases: [], seed: 1, pinned: "Baseline" }, locked, () => { dirty(); updSum(); }, onGolden)); updSum(); };
   p.answers.forEach(a => addRow(a));
   const add = el("button", { className: "btn ghost", type: "button", textContent: "+ ADD ANSWER", disabled: locked });
   add.onclick = () => { addRow(); dirty(); list.lastChild.querySelector("input").focus(); };
   const rcheck = el("input", { type: "checkbox", checked: !!p.needs_research, disabled: locked, id: "r" + p.id });
   const rnote = el("input", { value: p.request_note || "", placeholder: "Anything Claude should know? (optional)", disabled: locked });
   const research = el("div", { className: "research" }, rcheck, el("div", {}, el("label", { htmlFor: "r" + p.id, textContent: "Ask Claude to research more answers", style: "margin:0 0 6px;color:var(--ink);font-weight:600" }), rnote,
-    el("p", { className: "note", style: "margin:6px 0 0", textContent: "Claude checks every few hours, keeps your answers, adds the rest with estimates, then unticks this." })));
+    el("p", { className: "note", style: "margin:6px 0 0", textContent: "Claude checks every few hours, keeps your answers, adds the rest with suggested levels (never Golden set; you decide), then unticks this." })));
   const replace = el("button", { className: "btn ghost", type: "button", textContent: "REPLACE WITH MY OWN PROMPT", disabled: locked });
   replace.onclick = () => {
     if (!confirm("Clear this prompt and its answers so you can write your own?")) return;
@@ -310,26 +320,29 @@ function promptCard(p, locked) {
     el("div", { className: "bar" }, el("h2", { className: "px" }, `PROMPT ${p.position}`, p.needs_research ? el("span", { className: "chip research", textContent: "RESEARCH ASKED" }) : ""), cat),
     el("label", { textContent: "Prompt" }), text, el("label", { textContent: "Hint" }), hint,
     p.check ? el("div", { className: "claude", textContent: "Claude's notes: " + p.check }) : "",
-    el("label", { textContent: "Accepted answers (rarest score most)" }), list, sum,
+    el("label", { textContent: "Accepted answers (pick each one's level; only one Golden set)" }), list, sum, gnote,
     el("div", { className: "bar", style: "margin-top:6px" }, add, replace), research,
     el("div", { className: "bar", style: "margin-top:14px" }, status, el("span", { className: "bar" }, del, save)));
   return card;
 }
 
-function answerRow(a, locked, changed) {
+function answerRow(a, locked, changed, onGolden) {
   const name = el("input", { className: "name", value: a.name, placeholder: "Answer, e.g. Daniil Medvedev", disabled: locked });
   const aliases = el("input", { className: "aliases", value: (a.aliases || []).join(", "), placeholder: "Other accepted spellings, comma separated", disabled: locked });
-  const seed = el("input", { className: "seed", type: "number", min: "0.01", step: "0.1", value: a.seed, disabled: locked, ariaLabel: "Estimated % of players" });
-  const pin = el("select", { disabled: locked, ariaLabel: "Pin tier" }, el("option", { value: "", textContent: "Tier from %" }), ...TIERS.map(t => el("option", { value: t.name, textContent: "Pin: " + t.name, selected: t.name === a.pinned })));
-  const tier = el("span", { className: "tier" });
-  const upd = () => { const t = tierFor(parseFloat(seed.value) || 0, pin.value); tier.textContent = t ? `${t.name} · ${t.points}` : ""; };
+  // Level = what this answer scores. Hugh picks it. (Old answers without one start where their estimate put them, never Golden set.)
+  let start = a.pinned || tierFor(a.seed ?? 100).name;
+  if (!a.pinned && start === "Golden set") start = "Tweener";
+  const lvl = el("select", { className: "lvl", disabled: locked, ariaLabel: "Level" }, ...TIERS.map(t => el("option", { value: t.name, textContent: `${t.name} · ${t.points}`, selected: t.name === start })));
+  const upd = () => lvl.classList.toggle("gold", lvl.value === "Golden set");
   const x = el("button", { className: "x", type: "button", textContent: "×", title: "Remove answer", disabled: locked });
-  const row = el("div", { className: "ans" }, name, aliases, el("div", { className: "row" }, el("span", { className: "pct" }, seed), pin, x), tier);
-  for (const i of [name, aliases, seed, pin]) i.addEventListener("input", () => { upd(); changed(); });
+  const row = el("div", { className: "ans" }, name, aliases, el("div", { className: "row" }, lvl, x));
+  for (const i of [name, aliases, lvl]) i.addEventListener("input", () => { upd(); changed(); if (i === lvl && lvl.value === "Golden set") { onGolden(row); changed(); } });
+  row.level = () => lvl.value;
+  row.setLevel = v => { lvl.value = v; upd(); };
   x.onclick = () => { row.remove(); changed(); };
   let id = a.id;
   row.setId = v => { id = v; };
-  row.read = () => ({ id, name: name.value.trim(), aliases: aliases.value.split(",").map(s => s.trim()).filter(Boolean), seed: parseFloat(seed.value) || 0.1, pinned: pin.value || null });
+  row.read = () => ({ id, name: name.value.trim(), aliases: aliases.value.split(",").map(s => s.trim()).filter(Boolean), seed: a.seed || 1, pinned: lvl.value });
   upd(); return row;
 }
 
