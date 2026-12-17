@@ -272,7 +272,7 @@ $("f").addEventListener("submit", e => {
 $("ans").addEventListener("input", () => { if (fix && $("ans").value !== fix.name) { fix = null; $("ans").classList.remove("fixed"); $("msg").textContent = ""; } });
 
 // ---------- Speed gun: the needle sweeps up the dial and settles on the answer's level ----------
-const LEVELS = [...C.tiers].reverse().map((t, i) => ({ ...t, c: ["#dbe6fa", "#8fd3ff", "#6cf0c2", "#b9a6ff", "#ff9f43", "#ff6fb5", "#ffd23f"][i] || "#fff", mph: [68, 84, 97, 108, 117, 126, 138][i] || 140 }));
+const LEVELS = [...C.tiers].reverse().map((t, i) => ({ ...t, c: ["#dbe6fa", "#8fd3ff", "#6cf0c2", "#b9a6ff", "#ff9f43", "#ff6fb5", "#ffd23f"][i] || "#fff", }));
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tween = (ms, fn) => new Promise(done => { if (reduced) { fn(1); return done(); } const t0 = performance.now();
   const step = now => { const t = Math.min(1, (now - t0) / ms); fn(t); t < 1 ? requestAnimationFrame(step) : done(); }; requestAnimationFrame(step); });
@@ -290,19 +290,19 @@ async function speedGun(svg, level) { // level: index into LEVELS (0 = most comm
   });
   const nd = mk("g", {}); mk("rect", { x: -2, y: -(R - 10), width: 4, height: R - 10, fill: "#fff" }, nd); mk("circle", { r: 9, fill: "#d9f43c", stroke: "#06173a", "stroke-width": 3 }, nd);
   const num = mk("text", { x: CX, y: CY + 44, fill: "#d9f43c", "font-family": "Silkscreen,monospace", "font-size": 34, "text-anchor": "middle" }); num.textContent = "0";
-  const unit = mk("text", { x: CX, y: CY + 58, fill: "#dbe6fa", "font-family": "Silkscreen,monospace", "font-size": 10, "text-anchor": "middle" }); unit.textContent = "MPH";
+  const unit = mk("text", { x: CX, y: CY + 58, fill: "#dbe6fa", "font-family": "Silkscreen,monospace", "font-size": 10, "text-anchor": "middle" }); unit.textContent = "POINTS";
   const set = f => { nd.setAttribute("transform", `translate(${CX} ${CY}) rotate(${90 - ang(f) * 180 / Math.PI})`);
     const k = Math.max(0, Math.min(n - 1, Math.floor(f * n))); segs.forEach((s, i) => s.setAttribute("opacity", f > .001 && i <= k ? .9 : .22)); return k; };
   set(0); await pause(200);
   if (level < 0) {
-    await tween(700, t => { const f = .3 * Math.sin(Math.PI * t); set(f); num.textContent = Math.round(70 * Math.sin(Math.PI * t)); });
-    num.textContent = "FAULT"; num.setAttribute("fill", "#ff7a66"); unit.textContent = "NO SPEED"; return;
+    await tween(700, t => { const f = .3 * Math.sin(Math.PI * t), k = set(f); num.textContent = f > .001 ? LEVELS[k].points : 0; });
+    num.textContent = "FAULT"; num.setAttribute("fill", "#ff7a66"); unit.textContent = "0 POINTS"; return;
   }
-  const goal = (level + .5) / n, over = Math.min(.995, goal + .07);
+  const goal = (level + .5) / n, over = Math.min(.995, goal + .1); // overshoot just into the next level, then fall back
   await tween(1000 + level * 200, t => { const e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, f = over * e, k = set(f);
-    num.textContent = Math.round(LEVELS[k].mph * Math.min(1, f / goal)); });
-  await tween(600, t => set(over + (goal - over) * (1 - Math.pow(1 - t, 3)) + .015 * Math.sin(t * 18) * (1 - t)));
-  num.textContent = LEVELS[level].mph; segs[level].classList.add("flash");
+    num.textContent = f > .001 ? LEVELS[k].points : 0; }); // the number shows the points of the level the needle is in
+  await tween(600, t => { const k = set(over + (goal - over) * (1 - Math.pow(1 - t, 3)) + .015 * Math.sin(t * 18) * (1 - t)); num.textContent = LEVELS[k].points; });
+  num.textContent = LEVELS[level].points; segs[level].classList.add("flash");
 }
 
 async function showOutcome(r) {
