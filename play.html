@@ -44,6 +44,11 @@ input.fixed{border-color:var(--ball)}
 .result.miss .tier{color:var(--out)}
 .result p{margin:6px 0 0;color:var(--soft)}
 .result .btn{margin-top:16px;width:100%}
+#gun{display:block;width:100%;max-width:340px;margin:0 auto 8px}
+.result .reveal{animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.flash{animation:flash .5s steps(2) 2}
+@keyframes flash{50%{opacity:.25}}
 #total{font-size:clamp(40px,12vw,60px);margin:6px 0;color:var(--ball)}
 .rows{display:grid;gap:8px;margin:16px 0}
 .rows div{background:var(--edge);padding:10px 12px}
@@ -119,6 +124,7 @@ input.fixed{border-color:var(--ball)}
     </form>
     <div id="msg" aria-live="polite"></div>
     <div class="result" id="res" hidden>
+      <svg id="gun" viewBox="28 100 304 245" aria-hidden="true"></svg>
       <div class="px tier" id="rtier"></div>
       <p id="rline"></p>
       <button class="btn" id="next" type="button">NEXT PROMPT</button>
@@ -265,15 +271,56 @@ $("f").addEventListener("submit", e => {
 });
 $("ans").addEventListener("input", () => { if (fix && $("ans").value !== fix.name) { fix = null; $("ans").classList.remove("fixed"); $("msg").textContent = ""; } });
 
-function showOutcome(r) {
+// ---------- Speed gun: the needle sweeps up the dial and settles on the answer's level ----------
+const LEVELS = [...C.tiers].reverse().map((t, i) => ({ ...t, c: ["#dbe6fa", "#8fd3ff", "#6cf0c2", "#b9a6ff", "#ff9f43", "#ff6fb5", "#ffd23f"][i] || "#fff", mph: [68, 84, 97, 108, 117, 126, 138][i] || 140 }));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const tween = (ms, fn) => new Promise(done => { if (reduced) { fn(1); return done(); } const t0 = performance.now();
+  const step = now => { const t = Math.min(1, (now - t0) / ms); fn(t); t < 1 ? requestAnimationFrame(step) : done(); }; requestAnimationFrame(step); });
+const pause = ms => new Promise(r => setTimeout(r, reduced ? 0 : ms));
+async function speedGun(svg, level) { // level: index into LEVELS (0 = most common), or -1 for a miss
+  const NS = "http://www.w3.org/2000/svg", n = LEVELS.length, CX = 180, CY = 280, R = 130, A0 = Math.PI * 1.05, A1 = Math.PI * -0.05;
+  const mk = (tag, at, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); parent.append(e); return e; };
+  const ang = f => A0 + (A1 - A0) * f, pt = (r, a) => `${CX + r * Math.cos(a)} ${CY - r * Math.sin(a)}`;
+  svg.replaceChildren();
+  mk("rect", { x: 30, y: 102, width: 300, height: 241, fill: "#06173a", stroke: "#dbe6fa", "stroke-width": 3 });
+  const segs = LEVELS.map((t, i) => {
+    const a = ang(i / n), b = ang((i + 1) / n) + .02, m = (a + b) / 2;
+    const lab = mk("text", { x: CX + (R + 14) * Math.cos(m), y: CY - (R + 14) * Math.sin(m) + 4, fill: t.c, "font-family": "Silkscreen,monospace", "font-size": 10, "text-anchor": "middle" }); lab.textContent = t.points;
+    return mk("path", { d: `M${pt(R, a)} A${R} ${R} 0 0 1 ${pt(R, b)} L${pt(R - 22, b)} A${R - 22} ${R - 22} 0 0 0 ${pt(R - 22, a)} Z`, fill: t.c, opacity: .22 });
+  });
+  const nd = mk("g", {}); mk("rect", { x: -2, y: -(R - 10), width: 4, height: R - 10, fill: "#fff" }, nd); mk("circle", { r: 9, fill: "#d9f43c", stroke: "#06173a", "stroke-width": 3 }, nd);
+  const num = mk("text", { x: CX, y: CY + 44, fill: "#d9f43c", "font-family": "Silkscreen,monospace", "font-size": 34, "text-anchor": "middle" }); num.textContent = "0";
+  const unit = mk("text", { x: CX, y: CY + 58, fill: "#dbe6fa", "font-family": "Silkscreen,monospace", "font-size": 10, "text-anchor": "middle" }); unit.textContent = "MPH";
+  const set = f => { nd.setAttribute("transform", `translate(${CX} ${CY}) rotate(${90 - ang(f) * 180 / Math.PI})`);
+    const k = Math.max(0, Math.min(n - 1, Math.floor(f * n))); segs.forEach((s, i) => s.setAttribute("opacity", f > .001 && i <= k ? .9 : .22)); return k; };
+  set(0); await pause(200);
+  if (level < 0) {
+    await tween(700, t => { const f = .3 * Math.sin(Math.PI * t); set(f); num.textContent = Math.round(70 * Math.sin(Math.PI * t)); });
+    num.textContent = "FAULT"; num.setAttribute("fill", "#ff7a66"); unit.textContent = "NO SPEED"; return;
+  }
+  const goal = (level + .5) / n, over = Math.min(.995, goal + .07);
+  await tween(1000 + level * 200, t => { const e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, f = over * e, k = set(f);
+    num.textContent = Math.round(LEVELS[k].mph * Math.min(1, f / goal)); });
+  await tween(600, t => set(over + (goal - over) * (1 - Math.pow(1 - t, 3)) + .015 * Math.sin(t * 18) * (1 - t)));
+  num.textContent = LEVELS[level].mph; segs[level].classList.add("flash");
+}
+
+async function showOutcome(r) {
   $("f").hidden = true; $("msg").textContent = "";
   const res = $("res"); res.hidden = false;
+  // Hide the result until the needle lands: suspense first.
+  for (const id of ["rtier", "rline", "next"]) { $(id).hidden = true; $(id).classList.remove("reveal"); }
+  res.className = "result";
+  await speedGun($("gun"), r.result === "correct" ? LEVELS.findIndex(t => t.name === r.tier) : -1);
+  await pause(250);
+  for (const id of ["rtier", "rline", "next"]) { $(id).hidden = false; $(id).classList.add("reveal"); }
   if (r.result === "correct") {
     res.className = "result";
     $("rtier").textContent = `${r.tier.toUpperCase()} +${r.points}`;
+    $("rtier").style.color = (LEVELS.find(t => t.name === r.tier) || {}).c || "";
     $("rline").textContent = r.answer; // no percentages or rarest answer: keep players guessing
   } else {
-    res.className = "result miss";
+    res.className = "result miss"; $("rtier").style.color = "";
     $("rtier").textContent = r.result === "limit" ? "OUT OF GUESSES" : "TIME VIOLATION";
     $("rline").textContent = "No points on this one.";
   }
