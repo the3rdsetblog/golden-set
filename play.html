@@ -185,7 +185,7 @@ async function start() {
   try {
     const s = await rpc("gs_start", { p_device: device, p_referrer: referrer() });
     nickname = s.nickname || null;
-    if (s.status === "no_set") { history($("hist0"), null); return screen("noset"); }
+    if (s.status === "no_set") { showHistory($("hist0"), null); return screen("noset"); }
     play = s.play_id; today = { date: s.date, set_number: s.set_number };
     $("setno").textContent = s.set_number ? `SET #${s.set_number}` : new Date(s.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
     if (s.status === "finished") return showResults();
@@ -381,7 +381,7 @@ async function showResults() {
     $("ig").href = C.instagram.url; $("ighandle").textContent = "@" + C.instagram.handle;
     if (today) saveDay({ date: today.date, set_number: today.set_number, total: r.total, max: r.max,
       rows: r.rows.map(x => ({ position: x.position, prompt: x.prompt, answer: x.answer || null, tier: x.tier || null, points: x.points || 0 })) });
-    history($("hist"), today && today.date);
+    showHistory($("hist"), today && today.date);
   } catch (e) { fail(e); }
 }
 
@@ -395,7 +395,7 @@ function saveDay(day) {
   days.unshift(day); days.sort((a, b) => b.date.localeCompare(a.date));
   localStorage.setItem("gs-history", JSON.stringify(days.slice(0, 90)));
 }
-function history(box, skipDate) {
+function showHistory(box, skipDate) {
   const days = loadDays().filter(d => d.date !== skipDate);
   if (!days.length) return box.replaceChildren();
   box.replaceChildren(Object.assign(document.createElement("h2"), { textContent: "YOUR PAST GAMES" }), ...days.map(d => {
