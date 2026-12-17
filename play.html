@@ -57,6 +57,26 @@ input.fixed{border-color:var(--ball)}
 .me{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--edge);padding:10px 12px;margin:0 0 16px}
 .me b{color:var(--ball);font-weight:600;overflow-wrap:anywhere}
 .me .btn{min-height:44px;padding:0 12px;font-size:13px;flex:none}
+.rank{margin:4px 0 14px}
+.rank b{display:block;font-family:Silkscreen,monospace;font-weight:400;font-size:26px;color:var(--ball)}
+.rank span{color:var(--soft)}
+.ladder{display:grid;gap:4px;margin:0 0 16px;padding:0;list-style:none}
+.ladder li{display:grid;grid-template-columns:80px 1fr;gap:10px;padding:8px 12px;background:var(--edge);color:var(--soft);font-size:14px;border-left:6px solid transparent}
+.ladder li .px{font-size:13px}
+.ladder li.on{color:var(--ink);border-left-color:var(--ball);background:#0a2250}
+.ladder li.on .px{color:var(--ball)}
+.ig{color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:12px;margin:18px 0;padding:14px;background:var(--edge);border:3px solid var(--ball)}
+.ig svg{flex:none}
+.ig div{flex:1}
+.ig b{color:var(--ball);display:block;font-family:Silkscreen,monospace;font-weight:400;font-size:15px}
+.ig small{color:var(--soft);font-size:14px}
+.ig .btn{min-height:44px;padding:0 14px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;flex:none}
+.hist h2{font-size:15px;margin:22px 0 8px;font-family:Silkscreen,monospace;font-weight:400}
+.hist details{background:var(--edge);margin:0 0 6px;padding:10px 12px}
+.hist summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-weight:600;list-style:none}
+.hist summary::-webkit-details-marker{display:none}
+.hist summary span:last-child{color:var(--ball);font-family:Silkscreen,monospace;font-weight:400;font-size:13px;white-space:nowrap}
+.hist .rows{margin:10px 0 0}.hist .rows div{background:var(--card)}
 @media (prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
 </head>
@@ -69,6 +89,7 @@ input.fixed{border-color:var(--ball)}
   <section class="box" id="noset" hidden>
     <h1 class="px" style="font-size:24px;margin:0 0 10px">No set today yet</h1>
     <p class="note" style="margin:0">Today's set isn't live yet. Check back soon.</p>
+    <div class="hist" id="hist0"></div>
   </section>
 
   <section class="box" id="error" hidden>
@@ -107,9 +128,18 @@ input.fixed{border-color:var(--ball)}
   <section class="box" id="done" hidden>
     <p class="px note" style="margin:0">YOUR SCORE</p>
     <div class="px" id="total"></div>
+    <div class="rank" id="rank"></div>
     <div class="me" id="me"><span id="metext"></span><button class="btn ghost" type="button" id="mebtn"></button></div>
     <div class="rows" id="rows"></div>
+    <p class="px note" style="margin:18px 0 6px">RATINGS</p>
+    <ul class="ladder" id="ladder"></ul>
+    <a class="ig" id="ig" target="_blank" rel="noopener">
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="none" stroke="#d9f43c" stroke-width="2.2"/><circle cx="12" cy="12" r="4.3" fill="none" stroke="#d9f43c" stroke-width="2.2"/><circle cx="17.6" cy="6.4" r="1.3" fill="#d9f43c"/></svg>
+      <div><b id="ighandle"></b><small>Follow The 3rd Set Blog for new sets, results and college tennis.</small></div>
+      <span class="btn">FOLLOW ↗</span>
+    </a>
     <p class="note">Come back tomorrow for a new set.</p>
+    <div class="hist" id="hist"></div>
   </section>
 </main>
 
@@ -132,6 +162,7 @@ async function rpc(fn, args) {
 }
 
 let nickname = null; // like "ace#4821", or null if this device has none yet
+let today = null; // {date, set_number} of today's set
 let play = null, pos = 0, deadline = 0, ticker = null, busy = false, fix = null; // fix = {id, name} of the spelling we filled in
 
 function screen(id) { for (const s of ["loading", "noset", "error", "nick", "game", "done"]) $(s).hidden = s !== id; }
@@ -148,8 +179,8 @@ async function start() {
   try {
     const s = await rpc("gs_start", { p_device: device, p_referrer: referrer() });
     nickname = s.nickname || null;
-    if (s.status === "no_set") return screen("noset");
-    play = s.play_id;
+    if (s.status === "no_set") { history($("hist0"), null); return screen("noset"); }
+    play = s.play_id; today = { date: s.date, set_number: s.set_number };
     $("setno").textContent = s.set_number ? `SET #${s.set_number}` : new Date(s.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
     if (s.status === "finished") return showResults();
     // Ask once per device, before the first clock starts. Skippers can add one later from the score screen.
@@ -292,7 +323,49 @@ async function showResults() {
       const t = document.createElement("span"); t.className = "px"; t.textContent = x.points ? `${x.tier} +${x.points}` : "0";
       a.append(n, t); d.append(p, a); return d;
     }));
+    const me = rating(r.total);
+    $("rank").replaceChildren(Object.assign(document.createElement("b"), { textContent: me.name }), Object.assign(document.createElement("span"), { textContent: me.line }));
+    $("ladder").replaceChildren(...C.ratings.map((x, i) => {
+      const li = document.createElement("li"); if (x === me) li.className = "on";
+      const hi = i === 0 ? `${x.min}+` : `${x.min}-${C.ratings[i - 1].min - 1}`;
+      li.append(Object.assign(document.createElement("span"), { className: "px", textContent: hi }), Object.assign(document.createElement("span"), { textContent: `${x.name}. ${x.line}` }));
+      return li;
+    }));
+    $("ig").href = C.instagram.url; $("ighandle").textContent = "@" + C.instagram.handle;
+    if (today) saveDay({ date: today.date, set_number: today.set_number, total: r.total, max: r.max,
+      rows: r.rows.map(x => ({ position: x.position, prompt: x.prompt, answer: x.answer || null, tier: x.tier || null, points: x.points || 0 })) });
+    history($("hist"), today && today.date);
   } catch (e) { fail(e); }
+}
+
+// Rating for a total score (see ratings in config.js).
+function rating(total) { return C.ratings.find(x => total >= x.min) || C.ratings[C.ratings.length - 1]; }
+
+// Past games, kept on this phone only (newest first, up to 90 days).
+function loadDays() { try { return JSON.parse(localStorage.getItem("gs-history")) || []; } catch { return []; } }
+function saveDay(day) {
+  const days = loadDays().filter(d => d.date !== day.date);
+  days.unshift(day); days.sort((a, b) => b.date.localeCompare(a.date));
+  localStorage.setItem("gs-history", JSON.stringify(days.slice(0, 90)));
+}
+function history(box, skipDate) {
+  const days = loadDays().filter(d => d.date !== skipDate);
+  if (!days.length) return box.replaceChildren();
+  box.replaceChildren(Object.assign(document.createElement("h2"), { textContent: "YOUR PAST GAMES" }), ...days.map(d => {
+    const det = document.createElement("details"), sum = document.createElement("summary");
+    const label = (d.set_number ? `Set #${d.set_number} · ` : "") + new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    sum.append(Object.assign(document.createElement("span"), { textContent: label }), Object.assign(document.createElement("span"), { textContent: `${d.total} · ${rating(d.total).name}` }));
+    const rows = document.createElement("div"); rows.className = "rows";
+    rows.append(...d.rows.map(x => {
+      const r = document.createElement("div");
+      const p = document.createElement("div"); p.className = "p"; p.textContent = `${x.position}. ${x.prompt}`;
+      const a = document.createElement("div"); a.className = "a";
+      a.append(Object.assign(document.createElement("span"), { textContent: x.answer || "No answer" }),
+               Object.assign(document.createElement("span"), { className: "px", textContent: x.points ? `${x.tier} +${x.points}` : "0" }));
+      r.append(p, a); return r;
+    }));
+    det.append(sum, rows); return det;
+  }));
 }
 
 start();

@@ -11,6 +11,18 @@ window.GS_CONFIG = {
   supabaseUrl: "https://degjeiukjrcqppiewzho.supabase.co",
   supabaseKey: "sb_publishable_oKmCGEWMPCdf9OkYLhe4bw_b9N6GMAt",
 
+  // Your rating for the day's total score (out of 700), best first. Rename anything here.
+  ratings: [
+    { min: 450, name: "Golden Set",  line: "Untouchable. Frame this one." },
+    { min: 300, name: "Tour pro",    line: "Deep cuts. Seriously impressive." },
+    { min: 200, name: "Varsity",     line: "You know your tennis." },
+    { min: 100, name: "Club player", line: "Solid rally. Room to climb." },
+    { min: 0,   name: "Ball kid",    line: "Everyone starts somewhere. New set tomorrow." }
+  ],
+
+  // Follow card on the score screen.
+  instagram: { handle: "the3rdsetblog", url: "https://www.instagram.com/the3rdsetblog/" },
+
   // Rarity tiers, rarest first. "under" = share of correct answers (in %) must be below this.
   // The last tier catches everything else.
   tiers: [
