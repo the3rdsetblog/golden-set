@@ -32,6 +32,11 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
 .btn:focus-visible{outline:3px solid var(--ball);outline-offset:3px}
 .err{background:#5a1a14;border:2px solid var(--out);padding:10px 12px;margin-bottom:14px}
 .note{font-size:14px;color:var(--soft)}
+.stats h2{font-size:16px;margin:0 0 8px;color:var(--ball);font-weight:400}
+.stats .tot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.stats .tot div{background:var(--edge);padding:8px 10px}.stats .tot b{display:block;font-size:24px;color:var(--ball)}
+.stats .day{border-top:2px dashed #ffffff30;padding:8px 0}.stats .day b{color:var(--ink)}
+.stats .day .note{margin:2px 0 0}
 .chip{display:inline-block;font-family:Silkscreen,monospace;font-size:11px;padding:2px 8px;border:2px solid var(--edge);background:var(--soft);color:var(--edge)}
 .chip.approved{background:var(--ok)}.chip.research{background:var(--ball)}.chip.draft{background:var(--soft)}
 .set{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);color:var(--ink);border:3px solid var(--soft);padding:12px 14px;margin-bottom:10px;cursor:pointer;font:inherit}
@@ -71,6 +76,7 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
   </section>
 
   <section id="list" hidden>
+    <div class="box stats" id="stats" hidden></div>
     <div class="box move">
       <label for="ndate">Start a new day</label>
       <div class="bar"><input id="ndate" type="date"><button class="btn" id="ngo" type="button">+ NEW DAY</button></div>
@@ -170,6 +176,28 @@ async function loadList() {
   if (!sets.length) $("sets").textContent = "No days yet. Start one above.";
   $("ndate").min = todayET();
   show("list");
+  loadStats();
+}
+
+// ---------- Player stats (counts only, never who anyone is) ----------
+async function loadStats() {
+  let st;
+  try { st = await rpc("admin_stats", { p_days: 14 }); } catch (e) { console.warn("stats", e); $("stats").hidden = true; return; }
+  const el = (tag, props) => Object.assign(document.createElement(tag), props || {});
+  const tot = el("div", { className: "tot" });
+  const box = (n, label) => { const d = el("div"); d.append(el("b", { className: "px", textContent: n }), label); return d; };
+  tot.append(box(st.all_players, "different players so far"), box(st.all_plays, "games started so far"));
+  const days = st.days.map(d => {
+    const row = el("div", { className: "day" });
+    const src = Object.entries(d.sources).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+    row.append(el("b", { textContent: `${fmtDate(d.date)}: ${d.started} played` }),
+      el("div", { className: "note", textContent: `${d.finished} finished` + (d.avg != null ? ` · average score ${d.avg}` : "") + ` · ${d.new} new, ${d.returning} returning` }),
+      el("div", { className: "note", textContent: "Came from: " + (src || "none yet") }));
+    return row;
+  });
+  if (!days.length) days.push(el("p", { className: "note", textContent: "No one has played yet." }));
+  $("stats").replaceChildren(el("h2", { className: "px", textContent: "PLAYERS" }), tot, ...days);
+  $("stats").hidden = false;
 }
 $("ngo").onclick = () => guard(async () => {
   const d = $("ndate").value;
