@@ -6,7 +6,7 @@
 <title>Golden Set: daily tennis trivia game</title>
 <meta name="description" content="Golden Set is a free daily tennis trivia game. Seven tennis prompts, 25 seconds each, and the rarer your correct answer, the more points you win. Pro tennis, college tennis and everything in between.">
 <meta property="og:title" content="Golden Set: daily tennis trivia">
-<meta property="og:description" content="Seven tennis prompts a day. The rarer your correct answer, the more points you win. Coming soon.">
+<meta property="og:description" content="Seven tennis prompts a day. The rarer your correct answer, the more points you win. Play today's set free.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -42,13 +42,15 @@ p{color:var(--soft);margin:0 0 18px}
 .row.gold .name,.row.gold .pts{color:var(--ball)}
 .note{font-size:14px;color:var(--soft);margin-top:18px}
 a{color:var(--soft)}
+.play{display:block;text-align:center;margin:18px 0 22px;padding:18px 12px;font-size:22px;color:#06173a;background:var(--ball);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--edge);text-decoration:none}
+.play:active{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--edge)}
 a:focus-visible{outline:4px solid var(--ball);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.ball{animation:none}}
 </style>
 </head>
 <body>
 <main class="wrap">
-  <div class="top"><span class="px logo" id="logo"></span><span class="px chip">COMING SOON</span></div>
+  <div class="top"><span class="px logo" id="logo"></span><span class="px chip">NEW SET DAILY</span></div>
 
   <div class="box courtbox">
     <!-- Overhead hard court drawn on an 80 x 50 pixel grid, scaled up with crisp edges -->
@@ -75,13 +77,14 @@ a:focus-visible{outline:4px solid var(--ball);outline-offset:3px}
 
   <h1 class="px" id="tagline"></h1>
   <p id="how"></p>
+  <a class="px play" href="play.html">PLAY TODAY'S SET →</a>
 
   <section class="box board" aria-labelledby="bh">
     <h2 class="px" id="bh">SCOREBOARD</h2>
     <div id="tiers"></div>
   </section>
 
-  <p class="note">Pro tennis, college tennis, and the tennis life in between. A new set every day, free, no account needed.</p>
+  <p class="note">Pro tennis, college tennis, and the tennis life in between. A new set every day, free, no account needed. Made by <a href="https://thethirdsetblog.com/">The 3rd Set Blog</a>.</p>
 </main>
 <script>
 {
