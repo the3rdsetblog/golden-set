@@ -65,6 +65,17 @@ input.fixed{border-color:var(--ball)}
 .rank{margin:4px 0 14px}
 .rank b{display:block;font-family:Silkscreen,monospace;font-weight:400;font-size:26px;color:var(--ball)}
 .rank span{color:var(--soft)}
+.lb{margin:0 0 18px}
+.lb .head{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px}
+.lb .head .px{font-size:13px;color:var(--soft)}
+.lb .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 0 8px}
+.lb .tabs button,.lb .head button{font:13px/1 inherit;font-family:inherit;color:var(--soft);background:transparent;border:2px solid var(--soft);min-height:40px;padding:0 8px;cursor:pointer}
+.lb .tabs button[aria-pressed=true]{background:var(--ball);border-color:var(--ball);color:var(--edge);font-weight:600}
+.lb ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.lb li{display:grid;grid-template-columns:44px 1fr auto;gap:10px;padding:8px 12px;background:var(--edge);font-size:15px;border-left:6px solid transparent}
+.lb li.on{border-left-color:var(--ball)}.lb li.on .n{color:var(--ball);font-weight:600}
+.lb li .n{overflow-wrap:anywhere}.lb li .px{font-size:13px;align-self:center}
+.lb .you{margin:8px 0 0;font-size:15px;color:var(--soft)}.lb .you b{color:var(--ball)}
 .ladder{display:grid;gap:4px;margin:0 0 16px;padding:0;list-style:none}
 .ladder li{display:grid;grid-template-columns:80px 1fr;gap:10px;padding:8px 12px;background:var(--edge);color:var(--soft);font-size:14px;border-left:6px solid transparent}
 .ladder li .px{font-size:13px}
@@ -94,6 +105,7 @@ input.fixed{border-color:var(--ball)}
   <section class="box" id="noset" hidden>
     <h1 class="px" style="font-size:24px;margin:0 0 10px">No set today yet</h1>
     <p class="note" style="margin:0">Today's set isn't live yet. Check back soon.</p>
+    <div class="lb" id="lb0" hidden style="margin-top:18px"></div>
     <div class="hist" id="hist0"></div>
   </section>
 
@@ -136,6 +148,7 @@ input.fixed{border-color:var(--ball)}
     <div class="px" id="total"></div>
     <div class="rank" id="rank"></div>
     <div class="me" id="me"><span id="metext"></span><button class="btn ghost" type="button" id="mebtn"></button></div>
+    <div class="lb" id="lb" hidden></div>
     <div class="rows" id="rows"></div>
     <p class="px note" style="margin:18px 0 6px">RATINGS</p>
     <ul class="ladder" id="ladder"></ul>
@@ -185,7 +198,7 @@ async function start() {
   try {
     const s = await rpc("gs_start", { p_device: device, p_referrer: referrer() });
     nickname = s.nickname || null;
-    if (s.status === "no_set") { showHistory($("hist0"), null); return screen("noset"); }
+    if (s.status === "no_set") { showHistory($("hist0"), null); showBoard($("lb0"), "yesterday"); return screen("noset"); }
     play = s.play_id; today = { date: s.date, set_number: s.set_number };
     $("setno").textContent = s.set_number ? `SET #${s.set_number}` : new Date(s.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
     if (s.status === "finished") return showResults();
@@ -359,7 +372,7 @@ async function showResults() {
   try {
     const r = await rpc("gs_results", { p_play: play, p_device: device });
     screen("done");
-    $("metext").replaceChildren(...(nickname ? ["Playing as ", Object.assign(document.createElement("b"), { textContent: nickname })] : ["Add a nickname to show up on the top 5."]));
+    $("metext").replaceChildren(...(nickname ? ["Playing as ", Object.assign(document.createElement("b"), { textContent: nickname })] : ["Add a nickname to show up on the leaderboard."]));
     $("mebtn").textContent = nickname ? "CHANGE" : "ADD NICKNAME";
     $("total").textContent = `${r.total} / ${r.max}`;
     $("rows").replaceChildren(...r.rows.map(x => {
@@ -382,7 +395,39 @@ async function showResults() {
     if (today) saveDay({ date: today.date, set_number: today.set_number, total: r.total, max: r.max,
       rows: r.rows.map(x => ({ position: x.position, prompt: x.prompt, answer: x.answer || null, tier: x.tier || null, points: x.points || 0 })) });
     showHistory($("hist"), today && today.date);
+    showBoard($("lb"), "today");
   } catch (e) { fail(e); }
+}
+
+// Live leaderboard: top 10 plus your own spot. If the database isn't set up for it yet, it stays hidden.
+const BOARDS = { today: "TODAY", yesterday: "YESTERDAY", week: "THIS WEEK" };
+async function showBoard(box, period) {
+  let b;
+  try { b = await rpc("gs_board", { p_device: device, p_period: period, p_limit: 10 }); }
+  catch (e) { console.warn("leaderboard", e); if (!box.childElementCount) box.hidden = true; return; }
+  const el = (tag, props) => Object.assign(document.createElement(tag), props || {});
+  const head = el("div", { className: "head" });
+  const refresh = el("button", { type: "button", textContent: "REFRESH ↻" }); refresh.onclick = () => showBoard(box, period);
+  head.append(el("span", { className: "px", textContent: "LEADERBOARD" }), refresh);
+  const tabs = el("div", { className: "tabs" });
+  for (const [k, label] of Object.entries(BOARDS)) {
+    const t = el("button", { type: "button", textContent: label }); t.setAttribute("aria-pressed", k === period);
+    t.onclick = () => showBoard(box, k); tabs.append(t);
+  }
+  const list = el("ol");
+  list.append(...b.top.map(x => {
+    const li = el("li", { className: x.me ? "on" : "" });
+    li.append(el("span", { className: "px", textContent: "#" + x.rank }), el("span", { className: "n", textContent: x.nickname + (x.me ? " (you)" : "") }),
+      el("span", { className: "px", textContent: x.score + (period === "week" ? ` · ${x.days}d` : "") }));
+    return li;
+  }));
+  if (!b.top.length) list.append(el("li", { textContent: period === "today" ? "No finished games yet today. Be the first!" : "Nobody on the board yet." }));
+  const you = el("p", { className: "you" });
+  if (b.me && !b.top.some(x => x.me)) {
+    you.append(nickname ? "You: " : "You'd be ", el("b", { textContent: `#${b.me.rank}` }), ` of ${Math.max(b.players, b.me.rank)} with ${b.me.score}`);
+    if (!nickname) you.append(". Add a nickname to show up.");
+  } else if (b.players) you.textContent = `${b.players} player${b.players === 1 ? "" : "s"} on the board.`;
+  box.replaceChildren(head, tabs, list, you); box.hidden = false;
 }
 
 // Rating for a total score (see ratings in config.js).
